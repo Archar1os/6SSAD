@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>Hydrate UP - Admin Login</title>
+        <link rel="stylesheet" href="assets/css/styles.css" />
+    </head>
+    <body>
+        <section class="hero">
+            <!-- Left dark panel -->
+            <div class="left">
+                <h1>
+                    <span class="sdbarblue">Hydrate</span>
+                    <span class="sdbargreen">UP</span>
+                </h1>
+                <p>
+                    <span class="sdbarblue">Water</span>
+                    <span class="sdbargreen">Refilling Station</span>
+                </p>
+
+                <form id="loginForm" class="login-form">
+                    <input
+                        type="email"
+                        id="email"
+                        placeholder="Admin Email"
+                        required
+                    />
+                    <input
+                        type="password"
+                        id="password"
+                        placeholder="Password"
+                        required
+                    />
+                    <button type="submit">Login</button>
+                </form>
+                <p id="error" class="error"></p>
+            </div>
+
+            <!-- Right light panel -->
+            <div class="right">
+                <div class="rings"></div>
+                <img src="assets/img/bottle_splash.png" alt="Water Bottle" />
+            </div>
+        </section>
+
+        <script>
+            document
+                .getElementById("loginForm")
+                .addEventListener("submit", async (e) => {
+                    e.preventDefault();
+                    const email = document.getElementById("email").value;
+                    const password = document.getElementById("password").value;
+
+                    const res = await fetch("/api/admin/login", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ email, password }),
+                    });
+
+                    const data = await res.json();
+                    if (data.success) {
+                        localStorage.setItem("isAdmin", "true");
+                        window.location.href = "/dashboard.html";
+                    } else {
+                        document.getElementById("error").textContent =
+                            data.message;
+                    }
+                });
+        </script>
+    </body>
+</html>
