@@ -55,7 +55,7 @@
                             placeholder="e.g. 25"
                             required
                         />
-                        <button type="submit">Add Product</button>
+                        <button type="submit">Save Product</button>
                     </form>
                     <table id="productsTable">
                         <thead>
@@ -87,7 +87,7 @@
                             placeholder="e.g. 10"
                             required
                         />
-                        <button type="submit">Add Zone</button>
+                        <button type="submit">Save Zone</button>
                     </form>
                     <table id="zonesTable">
                         <thead>
@@ -113,7 +113,7 @@
                         <input type="text" id="custAddress" required />
                         <label>Zone</label>
                         <select id="custZone" required></select>
-                        <button type="submit">Add Customer</button>
+                        <button type="submit">Save Customer</button>
                     </form>
                     <table id="customersTable">
                         <thead>
@@ -148,9 +148,14 @@
                             required
                         />
 
-                        <button type="submit">Add Order</button>
-                    </form>
+                        <button type="button" onclick="addItemToOrder()">
+                            Add Item
+                        </button>
 
+                        <ul id="orderItemsList"></ul>
+
+                        <button type="submit">Save Order</button>
+                    </form>
                     <table id="ordersTable">
                         <thead>
                             <tr>

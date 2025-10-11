@@ -7,7 +7,6 @@ const app = express();
 app.use(express.json());
 
 // --- CONFIG ---
-// Change these values as needed
 const MONGO_URI = "mongodb://127.0.0.1:27017"; // local Mongo
 const DB_NAME = "hydrateup";
 const ADMIN_EMAIL = "admin@example.com";
@@ -16,17 +15,15 @@ const ADMIN_PASSWORD = "123456";
 let db;
 
 // --- STATIC FRONTEND ---
-// Serve files from the "public" folder (index.html, styles.css, images, etc.)
 app.use(express.static(path.join(__dirname, "public")));
 
-// Root route -> index.html
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
 // --- API ROUTES ---
 
-// Simple admin login (no JWT, just check body)
+// Simple admin login
 app.post("/api/admin/login", (req, res) => {
     const { email, password } = req.body;
     if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
@@ -35,7 +32,7 @@ app.post("/api/admin/login", (req, res) => {
     res.status(401).json({ success: false, message: "Invalid credentials" });
 });
 
-// Products
+// --- PRODUCTS ---
 app.get("/api/products", async (req, res) => {
     const products = await db
         .collection("products")
@@ -62,7 +59,7 @@ app.patch("/api/products/:id", async (req, res) => {
     res.json(result.value);
 });
 
-// Zones
+// --- ZONES ---
 app.get("/api/zones", async (req, res) => {
     const zones = await db
         .collection("zones")
@@ -78,14 +75,21 @@ app.post("/api/zones", async (req, res) => {
     res.status(201).json(result);
 });
 
-// Orders
+// --- ORDERS ---
 app.get("/api/orders", async (req, res) => {
     const orders = await db
         .collection("orders")
         .find()
         .sort({ createdAt: -1 })
         .toArray();
-    res.json(orders);
+
+    // Convert ObjectId to string
+    const cleanOrders = orders.map((o) => ({
+        ...o,
+        _id: o._id.toString(),
+    }));
+
+    res.json(cleanOrders);
 });
 app.post("/api/orders", async (req, res) => {
     const { customerId, items } = req.body;
@@ -95,7 +99,16 @@ app.post("/api/orders", async (req, res) => {
         .collection("customers")
         .findOne({ _id: new ObjectId(customerId) });
 
-    // Fetch product names for each item
+    // Fetch the zone name
+    let zoneName = "Unknown Zone";
+    if (customer?.zoneId) {
+        const zone = await db
+            .collection("zones")
+            .findOne({ _id: customer.zoneId });
+        if (zone) zoneName = zone.name;
+    }
+
+    // Fetch product names
     const productIds = items.map((i) => new ObjectId(i.productId));
     const products = await db
         .collection("products")
@@ -117,7 +130,9 @@ app.post("/api/orders", async (req, res) => {
 
     const order = {
         customerId: new ObjectId(customerId),
-        customerName: customer ? customer.name : "Unknown Customer", // ✅ save name
+        customerName: customer ? customer.name : "Unknown Customer",
+        customerPhone: customer ? customer.phone : "Unknown Phone", // ✅ add phone
+        zoneName, // ✅ add zone
         items: itemsWithNames,
         total,
         status: "PENDING",
@@ -127,15 +142,22 @@ app.post("/api/orders", async (req, res) => {
     const result = await db.collection("orders").insertOne(order);
     res.status(201).json(result);
 });
-// Update order status
+
+// --- Update order status (Mark Delivered, etc.)
 app.patch("/api/orders/:id/status", async (req, res) => {
     try {
         const { status } = req.body;
+        const update = { status };
+
+        if (status === "DELIVERED") {
+            update.deliveredAt = new Date(); // ✅ add delivered timestamp
+        }
+
         const result = await db
             .collection("orders")
             .findOneAndUpdate(
                 { _id: new ObjectId(req.params.id) },
-                { $set: { status } },
+                { $set: update },
                 { returnDocument: "after" }
             );
 
@@ -146,10 +168,11 @@ app.patch("/api/orders/:id/status", async (req, res) => {
         res.json(result.value);
     } catch (err) {
         console.error("Error updating order status:", err);
-        res.status(500).json({ message: "Error updating order status" });
+        res.status(500).json({ message: "Server error" });
     }
 });
-// Delete an order
+
+// --- Delete order ---
 app.delete("/api/orders/:id", async (req, res) => {
     try {
         const result = await db
@@ -164,7 +187,62 @@ app.delete("/api/orders/:id", async (req, res) => {
         res.status(500).json({ message: "Error deleting order" });
     }
 });
-// --- CUSTOMERS API ---
+
+// --- Get single order ---
+app.get("/api/orders/:id", async (req, res) => {
+    try {
+        const order = await db
+            .collection("orders")
+            .findOne({ _id: new ObjectId(req.params.id) });
+        if (!order) return res.status(404).json({ message: "Order not found" });
+
+        res.json({ ...order, _id: order._id.toString() });
+    } catch (err) {
+        console.error("Error fetching order:", err);
+        res.status(500).json({ message: "Server error" });
+    }
+});
+
+// --- Edit order ---
+app.patch("/api/orders/:id", async (req, res) => {
+    try {
+        const { customerId, items } = req.body;
+
+        const total = items.reduce(
+            (sum, item) => sum + item.unitBasePrice * item.quantity,
+            0
+        );
+
+        const customer = await db
+            .collection("customers")
+            .findOne({ _id: new ObjectId(customerId) });
+
+        const update = {
+            customerId: new ObjectId(customerId),
+            customerName: customer?.name || "Unknown",
+            items,
+            total,
+        };
+
+        const result = await db
+            .collection("orders")
+            .findOneAndUpdate(
+                { _id: new ObjectId(req.params.id) },
+                { $set: update },
+                { returnDocument: "after" }
+            );
+
+        if (!result.value)
+            return res.status(404).json({ message: "Order not found" });
+
+        res.json(result.value);
+    } catch (err) {
+        console.error("Error updating order:", err);
+        res.status(500).json({ message: "Server error" });
+    }
+});
+
+// --- CUSTOMERS ---
 app.get("/api/customers", async (req, res) => {
     try {
         const customers = await db
@@ -206,7 +284,7 @@ app.post("/api/customers", async (req, res) => {
             name,
             phone,
             address,
-            zoneId: new ObjectId(zoneId), // critical!
+            zoneId: new ObjectId(zoneId),
             createdAt: new Date(),
         });
 
@@ -216,6 +294,7 @@ app.post("/api/customers", async (req, res) => {
         res.status(500).json({ message: "Error adding customer" });
     }
 });
+
 app.delete("/api/customers/:id", async (req, res) => {
     try {
         await db
@@ -227,7 +306,8 @@ app.delete("/api/customers/:id", async (req, res) => {
         res.status(500).json({ message: "Error deleting customer" });
     }
 });
-// --- START SERVER AFTER DB CONNECTS ---
+
+// --- START SERVER ---
 async function start() {
     const client = new MongoClient(MONGO_URI);
     await client.connect();
